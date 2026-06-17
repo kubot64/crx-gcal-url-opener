@@ -1,14 +1,13 @@
 import React, { useLayoutEffect, useMemo, useState } from "react";
 import ReactDOM from "react-dom/client";
-import { Box } from "@mui/material";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppBar } from "./components/AppBar";
-import { Timeline } from "@mui/lab";
 import { Footer } from "./components/Footer";
 import { UnauthorizedAlert } from "./components/UnauthorizedAlert";
 import { EventTimelineItem } from "./components/EventTimelineItem";
 import { useAuth } from "./hooks/useAuth";
 import { useEvents } from "./hooks/useEvents";
+import "./popup.css";
 
 function startOfDay(date: Date): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate());
@@ -38,15 +37,15 @@ function App() {
   }, [events]);
 
   return (
-    <div style={{ width: 360 }}>
+    <div className="app-shell">
       <AppBar
         isAuthenticated={isAuthenticated}
         onRefresh={refresh}
         onSignOut={signOut}
       />
       {isAuthenticated ? (
-        <Box my={2} mt={8}>
-          <Timeline sx={{ padding: 0 }}>
+        <main className="main-content">
+          <ol className="timeline">
             {todaysOrUpcomingEvents.map((event) => (
               <EventTimelineItem
                 key={event.id}
@@ -54,12 +53,12 @@ function App() {
                 event={event}
               />
             ))}
-          </Timeline>
-        </Box>
+          </ol>
+        </main>
       ) : (
-        <Box my={2} pt={8}>
+        <main className="main-content">
           <UnauthorizedAlert onSignIn={signIn} />
-        </Box>
+        </main>
       )}
       <Footer />
     </div>

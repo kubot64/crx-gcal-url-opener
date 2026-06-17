@@ -1,13 +1,3 @@
-import {
-  TimelineConnector,
-  TimelineContent,
-  TimelineDot,
-  TimelineItem,
-  TimelineOppositeContent,
-  TimelineSeparator,
-} from "@mui/lab";
-import { Grid, IconButton, Typography } from "@mui/material";
-import OpenInNew from "@mui/icons-material/OpenInNew";
 import { useI18n } from "../hooks/useI18n";
 import { ParsedEvent } from "../types/Event";
 import { useCallback } from "react";
@@ -36,46 +26,34 @@ export function EventTimelineItem(props: Props) {
   );
 
   return (
-    <TimelineItem className={past ? undefined : "upcoming"}>
-      <TimelineOppositeContent
-        color="text.secondary"
-        sx={{ width: 80, flex: "none", paddingLeft: 0 }}
-      >
-        <Typography>{timeFormatter.format(event.startsAt)}</Typography>
-        {!past && <Typography>{relativeDuration(event.startsIn)}</Typography>}
-      </TimelineOppositeContent>
-      <TimelineSeparator>
-        <TimelineDot
-          variant={past ? "outlined" : "filled"}
-          color={past ? "grey" : "primary"}
-        />
-        <TimelineConnector />
-      </TimelineSeparator>
-      <TimelineContent>
-        <Grid container>
-          <Grid item flex={1} sx={{ overflow: "hidden" }}>
-            <Typography color={past ? "text.secondary" : undefined}>
-              {event.title}
-            </Typography>
-            <Typography color="text.secondary">
-              {timeFormatter.format(event.startsAt)}~
-              {timeFormatter.format(event.endsAt)} (
-              {(event.duration / 1000 / 60).toFixed(0)}
-              m)
-            </Typography>
-          </Grid>
-          <Grid item>
-            <IconButton
-              edge="end"
-              href={event.url}
-              target="_blank"
-              rel="noreferer"
-            >
-              <OpenInNew />
-            </IconButton>
-          </Grid>
-        </Grid>
-      </TimelineContent>
-    </TimelineItem>
+    <li className={`timeline-item ${past ? "timeline-item--past" : "upcoming"}`}>
+      <div className="timeline-item__time">
+        <span>{timeFormatter.format(event.startsAt)}</span>
+        {!past && <span>{relativeDuration(event.startsIn)}</span>}
+      </div>
+      <div className="timeline-item__marker" aria-hidden="true">
+        <span className="timeline-item__dot" />
+      </div>
+      <div className="timeline-item__content">
+        <div className="timeline-item__details">
+          <p className="timeline-item__title">{event.title}</p>
+          <p className="timeline-item__meta">
+            {timeFormatter.format(event.startsAt)}~
+            {timeFormatter.format(event.endsAt)} (
+            {(event.duration / 1000 / 60).toFixed(0)}
+            m)
+          </p>
+        </div>
+        <a
+          className="open-link"
+          href={event.url}
+          target="_blank"
+          rel="noreferrer"
+          aria-label={event.title}
+        >
+          Open
+        </a>
+      </div>
+    </li>
   );
 }

@@ -1,5 +1,4 @@
 import React from "react";
-import { Alert, Box } from "@mui/material";
 
 export class ErrorBoundary extends React.Component<
   { children: React.ReactNode },
@@ -17,9 +16,9 @@ export class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <Box m={2}>
-          <Alert color="error">{this.state.error.stack}</Alert>
-        </Box>
+        <div className="error-boundary">
+          <pre className="alert alert--error">{this.state.error.stack}</pre>
+        </div>
       );
     }
 
