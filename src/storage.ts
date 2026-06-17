@@ -6,11 +6,11 @@ export type ScheduledEvent = {
   url: string;
 };
 
-const KEY_EVETNS = "events_1";
+const KEY_EVENTS = "events_1";
 const KEY_OPENED = "opened";
 
 export async function clearAllEvents(): Promise<void> {
-  await chrome.storage.local.remove([KEY_EVETNS, KEY_OPENED]);
+  await chrome.storage.local.remove([KEY_EVENTS, KEY_OPENED]);
 }
 
 export async function upsertEvent(
@@ -18,15 +18,24 @@ export async function upsertEvent(
   newValue: ScheduledEvent
 ): Promise<void> {
   const prev = await getAllEvents();
+  const prevValue = prev.get(id);
+  const opened = await loadOpenedFlags();
+  if (
+    prevValue &&
+    (prevValue.startsAt !== newValue.startsAt || prevValue.url !== newValue.url)
+  ) {
+    opened.delete(id);
+  }
   await chrome.storage.local.set({
-    [KEY_EVETNS]: JSON.stringify([...prev.set(id, newValue).entries()]),
+    [KEY_EVENTS]: JSON.stringify([...prev.set(id, newValue).entries()]),
+    [KEY_OPENED]: JSON.stringify([...opened]),
   });
 }
 
 export async function removeEvent(id: string): Promise<void> {
   const prev = await getAllEvents();
   await chrome.storage.local.set({
-    [KEY_EVETNS]: JSON.stringify(
+    [KEY_EVENTS]: JSON.stringify(
       [...prev.entries()].filter(([key]) => key !== id)
     ),
   });
@@ -39,8 +48,8 @@ export async function getEvent(id: string): Promise<ScheduledEvent | null> {
 
 export function getAllEvents(): Promise<Map<string, ScheduledEvent>> {
   return chrome.storage.local
-    .get([KEY_EVETNS])
-    .then(({ [KEY_EVETNS]: value }) => new Map(JSON.parse(value ?? "[]")));
+    .get([KEY_EVENTS])
+    .then(({ [KEY_EVENTS]: value }) => new Map(JSON.parse(value ?? "[]")));
 }
 
 export async function isOpened(id: string): Promise<boolean> {

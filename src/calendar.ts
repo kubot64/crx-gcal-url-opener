@@ -2,7 +2,7 @@ export type CalendarAPIResponse = {
   id: string;
   summary: string;
   status: string;
-  attendees?: { responseStatus: string }[];
+  attendees?: { email: string; responseStatus: string }[];
   start: {
     dateTime: string;
   };
@@ -14,6 +14,11 @@ export type CalendarAPIResponse = {
   conferenceData?: any;
 };
 
+type CalendarEventsResponse = {
+  items: CalendarAPIResponse[];
+  nextPageToken?: string;
+};
+
 const HOST = `https://www.googleapis.com/calendar/v3`;
 
 export async function listAllEvents(
@@ -21,14 +26,14 @@ export async function listAllEvents(
   email: string
 ): Promise<CalendarAPIResponse[]> {
   const allEvents = [];
-  let syncToken = null;
+  let pageToken = null;
   while (1) {
-    const res: any = await listEvents(accessToken, email, syncToken);
+    const res = await listEvents(accessToken, email, pageToken);
     allEvents.push(...res.items);
-    if (!res.nextSyncToken) {
+    if (!res.nextPageToken) {
       break;
     }
-    syncToken = res.nextSyncToken;
+    pageToken = res.nextPageToken;
   }
   return allEvents.filter((e) => {
     return e.start?.dateTime && e.end?.dateTime;
@@ -49,8 +54,8 @@ export function willParticipate(
 async function listEvents(
   accessToken: string,
   email: string,
-  syncToken?: string | null
-) {
+  pageToken?: string | null
+): Promise<CalendarEventsResponse> {
   const url = new URL(`${HOST}/calendars/${encodeURIComponent(email)}/events`);
   url.searchParams.set("showDeleted", "true");
   url.searchParams.set("maxResults", "2500");
@@ -69,8 +74,8 @@ async function listEvents(
     "timeMax",
     new Date(Date.now() + 1000 * 60 * 60 * 24 * 3).toISOString()
   );
-  if (syncToken) {
-    url.searchParams.set("syncToken", syncToken);
+  if (pageToken) {
+    url.searchParams.set("pageToken", pageToken);
   }
   return request(accessToken, url);
 }

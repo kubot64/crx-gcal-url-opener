@@ -26,7 +26,7 @@ const urlRules = [
   },
   //
   {
-    test: /^https:\/\/\w+\.my\.webex\.com\/\w+\.my\/\j.php/,
+    test: /^https:\/\/\w+\.my\.webex\.com\/\w+\.my\/j\.php/,
     provider: "WebEx",
   },
   {
