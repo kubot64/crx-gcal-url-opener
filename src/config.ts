@@ -1,5 +1,3 @@
-import getUrls from "get-urls";
-
 type URLRules = typeof urlRules;
 type URLRule = URLRules[number];
 
@@ -74,9 +72,7 @@ class Config {
     url: string;
     rule: URLRule;
   } | null {
-    const urls: string[] = [
-      ...getUrls(event.description ?? "", { requireSchemeOrWww: false }),
-    ];
+    const urls = extractHttpsUrls(event.description ?? "");
     for (const rule of this.urlRules) {
       for (const url of urls) {
         if (rule.test.test(url)) {
@@ -108,4 +104,10 @@ class Config {
     }
     return null;
   }
+}
+
+function extractHttpsUrls(text: string): string[] {
+  return [...text.matchAll(/https:\/\/[^\s<>"']+/g)].map(([url]) =>
+    url.replace(/[),.;!?]+$/, "")
+  );
 }
