@@ -25,16 +25,12 @@ export function reconcile(
     const participates = willParticipate(event, email);
 
     if (extracted && participates) {
-      const startTime = new Date(event.start.dateTime).getTime();
+      const startDate = new Date(event.start.dateTime);
+      const startTime = startDate.getTime();
       const alarmTime = startTime - config.offset;
 
-      if (isSameDay(new Date(event.start.dateTime), today) && startTime > now) {
+      if (isSameDay(startDate, today) && startTime > now) {
         badgeCount++;
-      }
-
-      const existingAlarm = currentAlarms.get(event.id);
-      if (existingAlarm && existingAlarm.scheduledTime === alarmTime) {
-        continue;
       }
 
       let url = extracted.url;
@@ -53,6 +49,14 @@ export function reconcile(
       };
 
       const prev = existingEvents.get(event.id);
+      const existingAlarm = currentAlarms.get(event.id);
+      const alarmUnchanged = existingAlarm && existingAlarm.scheduledTime === alarmTime;
+      const eventUnchanged = prev && prev.startsAt === scheduledEvent.startsAt && prev.url === scheduledEvent.url;
+
+      if (alarmUnchanged && eventUnchanged) {
+        continue;
+      }
+
       const resetOpened =
         openedIds.has(event.id) &&
         !!prev &&
@@ -65,7 +69,7 @@ export function reconcile(
         event: scheduledEvent,
         resetOpened,
       });
-    } else if (!participates && currentAlarms.has(event.id)) {
+    } else if (currentAlarms.has(event.id)) {
       patches.push({ type: "remove", id: event.id });
     }
   }

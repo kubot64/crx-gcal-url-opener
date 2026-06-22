@@ -87,11 +87,24 @@ describe("reconcile", () => {
     const alarmTime =
       new Date("2024-12-01T10:00:00+09:00").getTime() - config.offset;
 
+    const existingEvents = new Map<string, ScheduledEvent>([
+      [
+        "e1",
+        {
+          id: "e1",
+          title: "Meeting",
+          startsAt: "2024-12-01T10:00:00+09:00",
+          endsAt: "2024-12-01T11:00:00+09:00",
+          url: "https://meet.google.com/abc-defg-hij?authuser=user%40example.com",
+        },
+      ],
+    ]);
+
     const result = reconcile(
       [event],
       new Map([["e1", { scheduledTime: alarmTime }]]),
       new Set(),
-      new Map(),
+      existingEvents,
       "user@example.com",
       config
     );
@@ -281,6 +294,60 @@ describe("reconcile", () => {
     if (patch.type === "upsert") {
       expect(patch.resetOpened).toBe(false);
     }
+  });
+
+  it("emits upsert when URL changes but alarm time is unchanged", async () => {
+    const config = await loadConfig();
+    const event = makeEvent({ id: "e1" });
+    const alarmTime =
+      new Date("2024-12-01T10:00:00+09:00").getTime() - config.offset;
+
+    const existingEvents = new Map<string, ScheduledEvent>([
+      [
+        "e1",
+        {
+          id: "e1",
+          title: "Meeting",
+          startsAt: "2024-12-01T10:00:00+09:00",
+          endsAt: "2024-12-01T11:00:00+09:00",
+          url: "https://us02web.zoom.us/j/old-link",
+        },
+      ],
+    ]);
+
+    const result = reconcile(
+      [event],
+      new Map([["e1", { scheduledTime: alarmTime }]]),
+      new Set(),
+      existingEvents,
+      "user@example.com",
+      config
+    );
+
+    expect(result.patches).toHaveLength(1);
+    expect(result.patches[0]).toMatchObject({ type: "upsert", id: "e1" });
+  });
+
+  it("emits remove when event loses its meeting URL", async () => {
+    const config = await loadConfig();
+    const event: CalendarAPIResponse = {
+      id: "e1",
+      summary: "Meeting",
+      status: "confirmed",
+      start: { dateTime: "2024-12-01T10:00:00+09:00" },
+      end: { dateTime: "2024-12-01T11:00:00+09:00" },
+    };
+
+    const result = reconcile(
+      [event],
+      new Map([["e1", { scheduledTime: Date.now() }]]),
+      new Set(),
+      new Map(),
+      "user@example.com",
+      config
+    );
+
+    expect(result.patches).toEqual([{ type: "remove", id: "e1" }]);
   });
 
   describe("badgeCount", () => {

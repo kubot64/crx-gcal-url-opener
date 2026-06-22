@@ -89,13 +89,8 @@ async function startWatching() {
   for (const patch of patches) {
     switch (patch.type) {
       case "upsert": {
-        const hasExisting = currentAlarms.has(patch.id);
         await Promise.all([
-          hasExisting
-            ? chrome.alarms.clear(patch.id).then(() =>
-                chrome.alarms.create(patch.id, { when: patch.when })
-              )
-            : chrome.alarms.create(patch.id, { when: patch.when }),
+          chrome.alarms.create(patch.id, { when: patch.when }),
           upsertEvent(patch.id, patch.event),
           patch.resetOpened ? resetOpened(patch.id) : Promise.resolve(),
         ]);
