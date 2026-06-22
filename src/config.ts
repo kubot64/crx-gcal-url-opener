@@ -53,7 +53,7 @@ export async function loadConfig(): Promise<Config> {
   });
 }
 
-class Config {
+export class Config {
   offset: number; // ms
   urlRules: URLRule[];
   pollInterval: number; // minutes
@@ -67,7 +67,7 @@ class Config {
   extractValidUrl(event: {
     hangoutLink?: string;
     description?: string;
-    conferenceData?: any;
+    conferenceData?: { entryPoints?: { entryPointType: string; uri: string }[] };
   }): {
     url: string;
     rule: URLRule;
@@ -82,7 +82,7 @@ class Config {
     }
     if (event.conferenceData) {
       const videoEntryPoint = event.conferenceData.entryPoints?.filter(
-        (ep: any) => ep.entryPointType === "video"
+        (ep) => ep.entryPointType === "video"
       );
       if (videoEntryPoint?.length) {
         const matchedRule = urlRules.filter((rule) =>

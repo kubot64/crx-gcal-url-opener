@@ -1,17 +1,16 @@
 import { getAuthToken, getProfileUserInfo } from "./auth";
-import {
-  CalendarAPIResponse,
-  listAllEvents,
-  willParticipate,
-} from "./calendar";
+import { listAllEvents } from "./calendar";
 import { loadConfig } from "./config";
+import { reconcile } from "./scheduler";
 import {
   clearAllEvents,
   getAllEvents,
+  getAllOpenedIds,
   getEvent,
   isOpened,
   markAsOpened,
   removeEvent,
+  resetOpened,
   upsertEvent,
 } from "./storage";
 
@@ -22,13 +21,7 @@ type IncomingMessage =
   | { type: "RefreshRequest" }
   | { type: "ListReminders" };
 
-type AlermPatch =
-  | { type: "add"; id: string; when: Date }
-  | { type: "update"; id: string; when: Date }
-  | { type: "remove"; id: string }
-  | { type: "noChange" };
-
-const Alerms = {
+const Alarms = {
   refetch: "CRX_GCAL_REFRESH",
 };
 
@@ -65,43 +58,6 @@ async function dispatch(message: IncomingMessage) {
   }
 }
 
-function isSameDay(a: Date, b: Date) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  );
-}
-
-async function calcPatches(
-  events: CalendarAPIResponse[],
-  alarms: Map<string, chrome.alarms.Alarm>,
-  email: string
-): Promise<AlermPatch[]> {
-  const config = await loadConfig();
-  return events.map((e): AlermPatch => {
-    if (willParticipate(e, email)) {
-      if (
-        alarms.has(e.id) &&
-        alarms.get(e.id)!.scheduledTime + config.offset ===
-          new Date(e.start.dateTime).getTime()
-      ) {
-        return { type: "noChange" };
-      } else if (alarms.has(e.id)) {
-        return { type: "update", id: e.id, when: new Date(e.start.dateTime) };
-      } else {
-        return { type: "add", id: e.id, when: new Date(e.start.dateTime) };
-      }
-    } else {
-      if (alarms.has(e.id)) {
-        return { type: "remove", id: e.id };
-      } else {
-        return { type: "noChange" };
-      }
-    }
-  });
-}
-
 async function startWatching() {
   const [accessToken, user, config] = await Promise.all([
     getAuthToken(),
@@ -109,70 +65,47 @@ async function startWatching() {
     loadConfig(),
     chrome.action.setBadgeText({ text: "-" }),
   ]);
-  const allEvents = await listAllEvents(accessToken, "primary");
-  const targetEvents = allEvents.filter((e) => !!config.extractValidUrl(e));
-  const alarms = new Map(
-    (await chrome.alarms.getAll()).map((a) => [a.name, a])
+  const [allEvents, currentAlarms, openedIds, existingEvents] =
+    await Promise.all([
+      listAllEvents(accessToken, "primary"),
+      chrome.alarms
+        .getAll()
+        .then((alarms) => new Map(alarms.map((a) => [a.name, a]))),
+      getAllOpenedIds(),
+      getAllEvents(),
+    ]);
+
+  const { patches, badgeCount } = reconcile(
+    allEvents,
+    currentAlarms,
+    openedIds,
+    existingEvents,
+    user.email,
+    config
   );
-  const patches = await calcPatches(targetEvents, alarms, user.email);
-  const upcomingEvents = targetEvents.filter(
-    (e) =>
-      willParticipate(e, user.email) &&
-      isSameDay(new Date(e.start.dateTime), new Date()) &&
-      new Date(e.start.dateTime).getTime() > Date.now()
-  );
-  await chrome.action.setBadgeText({
-    text: String(upcomingEvents.length),
-  });
-  for (const p of patches) {
-    switch (p.type) {
-      case "update": {
-        const event = targetEvents.find((e) => e.id === p.id)!;
-        let { url, rule } = config.extractValidUrl(event)!;
-        if (rule.provider === "Google Meet") {
-          const tmp = new URL(url);
-          tmp.searchParams.set("authuser", user.email);
-          url = tmp.toString();
-        }
-        await chrome.alarms.clear(p.id);
+
+  await chrome.action.setBadgeText({ text: String(badgeCount) });
+
+  for (const patch of patches) {
+    switch (patch.type) {
+      case "upsert": {
+        const hasExisting = currentAlarms.has(patch.id);
         await Promise.all([
-          chrome.alarms.create(p.id, {
-            when: p.when.getTime() - config.offset,
-          }),
-          upsertEvent(p.id, {
-            id: event.id,
-            title: event.summary,
-            startsAt: event.start.dateTime,
-            endsAt: event.end.dateTime,
-            url: url!,
-          }),
-        ]);
-        break;
-      }
-      case "add": {
-        const event = targetEvents.find((e) => e.id === p.id)!;
-        let { url, rule } = config.extractValidUrl(event)!;
-        if (rule.provider === "Google Meet") {
-          const tmp = new URL(url);
-          tmp.searchParams.set("authuser", user.email);
-          url = tmp.toString();
-        }
-        await Promise.all([
-          chrome.alarms.create(p.id, {
-            when: p.when.getTime() - config.offset,
-          }),
-          upsertEvent(p.id, {
-            id: event.id,
-            title: event.summary,
-            startsAt: event.start.dateTime,
-            endsAt: event.end.dateTime,
-            url: url!,
-          }),
+          hasExisting
+            ? chrome.alarms.clear(patch.id).then(() =>
+                chrome.alarms.create(patch.id, { when: patch.when })
+              )
+            : chrome.alarms.create(patch.id, { when: patch.when }),
+          upsertEvent(patch.id, patch.event),
+          patch.resetOpened ? resetOpened(patch.id) : Promise.resolve(),
         ]);
         break;
       }
       case "remove": {
-        await Promise.all([chrome.alarms.clear(p.id), removeEvent(p.id)]);
+        await Promise.all([
+          chrome.alarms.clear(patch.id),
+          removeEvent(patch.id),
+        ]);
         break;
       }
     }
@@ -187,7 +120,7 @@ async function init() {
   if (authToken) {
     loading = startWatching();
   }
-  await chrome.alarms.create(Alerms.refetch, {
+  await chrome.alarms.create(Alarms.refetch, {
     periodInMinutes: config.pollInterval,
   });
 }
@@ -196,22 +129,22 @@ chrome.runtime.onMessage.addListener((message, _sender, callback) => {
   dispatch(message).then(callback, callback);
   return true;
 });
-chrome.alarms.onAlarm.addListener(async (alerm) => {
-  switch (alerm.name) {
-    case Alerms.refetch: {
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  switch (alarm.name) {
+    case Alarms.refetch: {
       loading = startWatching();
       return;
     }
     default: {
-      const event = await getEvent(alerm.name);
+      const event = await getEvent(alarm.name);
       if (
         !event ||
-        (await isOpened(alerm.name)) ||
+        (await isOpened(alarm.name)) ||
         new Date(event.startsAt).getTime() < Date.now()
       ) {
         return;
       }
-      await markAsOpened(alerm.name);
+      await markAsOpened(alarm.name);
       const tab = await chrome.tabs.create({ url: event.url });
       await chrome.windows.update(tab.windowId, {
         focused: true,

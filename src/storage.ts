@@ -18,18 +18,19 @@ export async function upsertEvent(
   newValue: ScheduledEvent
 ): Promise<void> {
   const prev = await getAllEvents();
-  const prevValue = prev.get(id);
-  const opened = await loadOpenedFlags();
-  if (
-    prevValue &&
-    (prevValue.startsAt !== newValue.startsAt || prevValue.url !== newValue.url)
-  ) {
-    opened.delete(id);
-  }
   await chrome.storage.local.set({
     [KEY_EVENTS]: JSON.stringify([...prev.set(id, newValue).entries()]),
-    [KEY_OPENED]: JSON.stringify([...opened]),
   });
+}
+
+export async function resetOpened(id: string): Promise<void> {
+  const set = await loadOpenedFlags();
+  set.delete(id);
+  await chrome.storage.local.set({ [KEY_OPENED]: JSON.stringify([...set]) });
+}
+
+export async function getAllOpenedIds(): Promise<Set<string>> {
+  return loadOpenedFlags();
 }
 
 export async function removeEvent(id: string): Promise<void> {

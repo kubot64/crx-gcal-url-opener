@@ -1,3 +1,12 @@
+type ConferenceEntryPoint = {
+  entryPointType: string;
+  uri: string;
+};
+
+type ConferenceData = {
+  entryPoints?: ConferenceEntryPoint[];
+};
+
 export type CalendarAPIResponse = {
   id: string;
   summary: string;
@@ -11,7 +20,7 @@ export type CalendarAPIResponse = {
   };
   hangoutLink?: string;
   description?: string;
-  conferenceData?: any;
+  conferenceData?: ConferenceData;
 };
 
 type CalendarEventsResponse = {
